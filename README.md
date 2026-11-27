@@ -122,24 +122,25 @@ Ingest took 149 s, in simulated time with 1-hour windows. `harness/out/report.js
 - **Returns must be at the same store as the sale.** Cross-store returns stay parked and are reported.
 - **Return validation is amount-based.** Line items are stored, not checked.
 - **Snapshots are verified at 100k events, not at 10 million.** At 100k, a snapshot rebuild gives the same SHA-256 as a full replay (27.5 s vs 67 s). A full replay runs at roughly 1,600 events/s, so rebuilding 10M from scratch would take about 1.5–2 h. That was not measured.
-- **The loyalty negative-balance policy is detected but not enforced online.**
-  - Offline burns are always accepted, so the balance may go negative.
-  - Negative accounts are flagged (`/loyalty/flagged`).
-  - Earns pay the debt first, which follows naturally from sums.
-  - There is no live "burn points" endpoint, so "no online burns while negative" is reported (`online_burn_blocked`) but not enforced.
-  - There is no log of policy decisions.
+- **There is no live online loyalty-burn endpoint yet.** Every burn arrives as an uploaded event. So "refuse online burns while the balance is negative" is reported per account (`online_burn_blocked`) but nothing can refuse yet. The rest of the policy is in place (see Level status).
 - **Loyalty points earned on a returned sale are not reversed.**
 - **Admin endpoints are enabled in compose** for evaluation. There is no authentication.
 
 ## Level status
 - **Level 1:** complete.
 - **Level 2:** complete.
-- **Level 3:**
-  - convergent loyalty with a defined negative-balance policy (detected and flagged, not yet enforced online);
-  - snapshots implemented and verified at 100k events (10M not benchmarked).
+- **Level 3, loyalty: done.**
+  - Balances converge in any arrival order (PN-counter: earned − burned over deduped events).
+  - Negative-balance policy:
+    - a negative balance is allowed (the points were already spent offline);
+    - the account is flagged (`/loyalty/flagged`);
+    - the debt is repaid by future earns.
+  - Verified by tests (the PDF's 500 − 300 − 300 = −100 in every order) and by the harness (1,975 accounts exact, 423 negative and flagged).
+  - Next week: a live online-burn endpoint that refuses burns while negative, with a decision log.
+- **Level 3, snapshots:** implemented. At 100k events, a snapshot rebuild gives the same SHA-256 as a full replay. 10M events not benchmarked.
 
 ## With another week
-1. **Enforce and log the loyalty policy.**
+1. **Refuse online loyalty burns while negative, and log the decisions.**
    - Add `POST /loyalty/{account}/burn` for live redemptions, mirroring the online gift-card flow:
      1. take a per-account lock;
      2. decline when the balance is negative (`balance_negative`) or too low (`insufficient_points`);

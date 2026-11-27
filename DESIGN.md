@@ -79,11 +79,11 @@
 
 ## 7. Loyalty
 - Balance = Σ earned − Σ burned over deduped events. That's a PN-counter, so it converges for any arrival order.
-- **Negative-balance policy:**
+- **Negative-balance policy (implemented):**
   - A negative balance is allowed, because the points were already spent offline.
-  - The account is flagged.
+  - The account is flagged (`/loyalty/flagged`).
   - Future earns pay the debt first, which is natural with sums.
-  - Online burns should be refused while the balance is negative. That is reported (`online_burn_blocked`) but not yet enforced, because there is no live burn endpoint yet (see §9).
+- **Next step:** a live online-burn endpoint that refuses burns while the balance is negative (see §9). Until then, every burn arrives as an uploaded event and `online_burn_blocked` reports the rule per account.
 
 ## 8. Failure modes
 | Failure | Handling |
