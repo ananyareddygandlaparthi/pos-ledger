@@ -7,7 +7,7 @@ x-app: &app
     DATABASE_URL: postgresql://ledger:ledger@db:5432/ledger
     STORE_TZ: Asia/Kolkata
     OFFLINE_CARD_LIMIT_MINOR: "2500"
-    MAX_OFFLINE_STORES_PER_CARD: "2"
+    MAX_OFFLINE_STORES_PER_CARD: "5"
     CLOSE_POLL_SECONDS: "5"
     ALLOW_ADMIN: "1"   # tests/harness need reset, clock and rebuild; turn off in production
   restart: unless-stopped

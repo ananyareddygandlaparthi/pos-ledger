@@ -75,26 +75,46 @@ def all_totals() -> list[dict]:
     return db.read_txn(work)
 
 
+CARDS_SQL = """
+SELECT g.*, COALESCE((SELECT array_agg(DISTINCT e.store_id ORDER BY e.store_id)
+                        FROM events e
+                       WHERE e.type = 'giftcard_redeem' AND e.card_id = g.card_id), '{}') AS stores
+FROM giftcards g
+"""
+
+
 def giftcard(card_id: str) -> dict | None:
     def work(cur):
-        cur.execute("SELECT * FROM giftcards WHERE card_id = %s", (card_id,))
+        cur.execute(CARDS_SQL + " WHERE g.card_id = %s", (card_id,))
         card = cur.fetchone()
-        return _card_view(cur, card) if card else None
+        return _card_view(card) if card else None
+    return db.read_txn(work)
+
+
+def all_giftcards() -> list[dict]:
+    def work(cur):
+        cur.execute(CARDS_SQL + " ORDER BY g.card_id")
+        return [_card_view(c) for c in cur.fetchall()]
     return db.read_txn(work)
 
 
 def flagged_giftcards() -> list[dict]:
     def work(cur):
-        cur.execute("SELECT * FROM giftcards WHERE redeemed_minor > issued_minor ORDER BY card_id")
-        return [_card_view(cur, c) for c in cur.fetchall()]
+        cur.execute(CARDS_SQL + " WHERE g.redeemed_minor > g.issued_minor ORDER BY g.card_id")
+        return [_card_view(c) for c in cur.fetchall()]
     return db.read_txn(work)
 
 
-def _card_view(cur, card: dict) -> dict:
+def all_loyalty() -> list[dict]:
+    def work(cur):
+        cur.execute("SELECT * FROM loyalty_accounts ORDER BY account_id")
+        return [_loyalty_view(a) for a in cur.fetchall()]
+    return db.read_txn(work)
+
+
+def _card_view(card: dict) -> dict:
     balance = card["issued_minor"] - card["redeemed_minor"]
-    cur.execute("SELECT DISTINCT store_id FROM events WHERE type = 'giftcard_redeem' "
-                "AND card_id = %s ORDER BY store_id", (card["card_id"],))
-    stores = [r["store_id"] for r in cur.fetchall()]
+    stores = card["stores"]
     return {
         "card_id": card["card_id"],
         "issued_minor": card["issued_minor"],

@@ -87,6 +87,11 @@ def get_conflicts():
 
 # ---- gift cards ---------------------------------------------------------------
 
+@app.get("/giftcards")
+def get_cards():
+    return queries.all_giftcards()
+
+
 @app.get("/giftcards/offline-rules")
 def get_offline_rules():
     return giftcard.offline_rules()
@@ -108,6 +113,11 @@ def post_online_redeem(card_id: str, req: OnlineRedeemIn):
 
 
 # ---- loyalty ------------------------------------------------------------------
+
+@app.get("/loyalty")
+def get_all_loyalty():
+    return queries.all_loyalty()
+
 
 @app.get("/loyalty/flagged")
 def get_flagged_loyalty():

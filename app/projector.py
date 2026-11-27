@@ -94,9 +94,12 @@ class Projector:
         self._book(store_id=ev["store_id"], day=ev["business_date"], column="sales_minor",
                    amount=ev["amount_minor"], source_event_id=ev["event_id"], kind="sale",
                    cause_seq=ev["seq"])
+        # Any return/void logged before this sale was parked (the sale did not exist),
+        # so the sale only needs settling if something was waiting for it.
         self.cur.execute("DELETE FROM parked_events WHERE waiting_on = %s AND store_id = %s",
                          (ev["event_id"], ev["store_id"]))
-        self._settle_sale(ev["event_id"], ev["store_id"], ev["seq"])
+        if self.cur.rowcount:
+            self._settle_sale(ev["event_id"], ev["store_id"], ev["seq"])
 
     def _on_return(self, ev):
         self._on_return_or_void(ev)
