@@ -79,7 +79,11 @@
 
 ## 7. Loyalty
 - Balance = Σ earned − Σ burned over deduped events. That's a PN-counter, so it converges for any arrival order.
-- **Negative-balance policy:** allowed (points already spent offline). The account is flagged and online burns are blocked. Future earns pay the debt first, which is natural with sums.
+- **Negative-balance policy:**
+  - A negative balance is allowed, because the points were already spent offline.
+  - The account is flagged.
+  - Future earns pay the debt first, which is natural with sums.
+  - Online burns should be refused while the balance is negative. That is reported (`online_burn_blocked`) but not yet enforced, because there is no live burn endpoint yet (see §9).
 
 ## 8. Failure modes
 | Failure | Handling |
@@ -105,6 +109,8 @@
 - Reversing loyalty points on returns.
 - Escrow leases.
 - A dashboard (FastAPI `/docs` is the UI).
+- **Online loyalty burns and a policy-decision log.** The plan is `POST /loyalty/{id}/burn`, mirroring online gift-card authorisation, with decisions stored in `loyalty_auth`. "Which burn made the account negative" is deliberately not logged: it depends on arrival order and would break deterministic rebuilds.
+- **A 10M-event benchmark of snapshot rebuilds.** Verified at 100k only.
 
 ## 10. Snapshots (fast rebuild)
 `POST /admin/snapshot` copies every read model into `snap_*` tables and records `last_seq` and the totals hash. It runs under the **exclusive** barrier, so no write transaction is in flight. That guarantees:

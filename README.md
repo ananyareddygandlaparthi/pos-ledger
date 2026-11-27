@@ -121,13 +121,44 @@ Ingest took 149 s, in simulated time with 1-hour windows. `harness/out/report.js
 - **One time zone for all stores;** no DST handling. The business day is the calendar date of `occurred_at`.
 - **Returns must be at the same store as the sale.** Cross-store returns stay parked and are reported.
 - **Return validation is amount-based.** Line items are stored, not checked.
-- **A full rebuild is a single-threaded per-event replay.** Snapshots make routine rebuilds cheap: only the tail since the last snapshot is replayed. A from-scratch replay of 10M events was not benchmarked.
+- **Snapshots are verified at 100k events, not at 10 million.** At 100k, a snapshot rebuild gives the same SHA-256 as a full replay (27.5 s vs 67 s). A full replay runs at roughly 1,600 events/s, so rebuilding 10M from scratch would take about 1.5–2 h. That was not measured.
+- **The loyalty negative-balance policy is detected but not enforced online.**
+  - Offline burns are always accepted, so the balance may go negative.
+  - Negative accounts are flagged (`/loyalty/flagged`).
+  - Earns pay the debt first, which follows naturally from sums.
+  - There is no live "burn points" endpoint, so "no online burns while negative" is reported (`online_burn_blocked`) but not enforced.
+  - There is no log of policy decisions.
 - **Loyalty points earned on a returned sale are not reversed.**
 - **Admin endpoints are enabled in compose** for evaluation. There is no authentication.
 
+## Level status
+- **Level 1:** complete.
+- **Level 2:** complete.
+- **Level 3:**
+  - convergent loyalty with a defined negative-balance policy (detected and flagged, not yet enforced online);
+  - snapshots implemented and verified at 100k events (10M not benchmarked).
+
 ## With another week
-1. Scheduled snapshots, plus a set-based (SQL) replay so a from-scratch rebuild of 10M events is fast too.
-2. Postgres HA (streaming replica + failover), then partitioning the log and sharding by store.
-3. Escrow leases for gift cards: a hard cap without the K assumption, for high-value cards.
-4. Per-store time zones and DST, and item-level return validation.
-5. Till authentication (mTLS / signed batches), metrics and dashboards, and a Kafka buffer for reconnect storms.
+1. **Enforce and log the loyalty policy.**
+   - Add `POST /loyalty/{account}/burn` for live redemptions, mirroring the online gift-card flow:
+     1. take a per-account lock;
+     2. decline when the balance is negative (`balance_negative`) or too low (`insufficient_points`);
+     3. if approved, append a `loyalty_burn` event (deduped if the till uploads it later);
+     4. store every decision in a `loyalty_auth` table.
+   - That table becomes the policy log (`GET /loyalty/{account}/policy-log`).
+   - Not planned: logging "which burn made the account negative". It depends on arrival order and would break the identical-rebuild guarantee.
+   - Tests:
+     - the PDF case, then a decline;
+     - debt repaid by an earn, then an approval;
+     - 40 concurrent burns across both replicas never going below 0;
+     - retries get the same answer.
+2. **Benchmark snapshots at 10 million events** (`harness/bench_snapshot.py`):
+   1. Bulk-load 10M log rows with SQL `generate_series`. A rebuild reads only the log, so loading it directly is fair.
+   2. Time a full replay, then take a snapshot.
+   3. Ingest a 20k tail through the API and record the live hash.
+   4. Time `rebuild?from_snapshot=true`. It must reproduce that hash.
+3. **Make from-scratch rebuilds fast too.** Use a set-based (SQL) replay for the order-independent parts (sales totals, counters), and schedule snapshots.
+4. **Postgres HA** (streaming replica + failover), then partitioning the log and sharding by store.
+5. **Escrow leases for gift cards:** a hard cap without the K assumption, for high-value cards.
+6. **Per-store time zones and DST, and item-level return validation.**
+7. **Operations:** till authentication (mTLS / signed batches), metrics and dashboards, and a Kafka buffer for reconnect storms.
