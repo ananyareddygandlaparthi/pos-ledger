@@ -1,7 +1,5 @@
 # Design: Offline-first POS Ledger (P2)
 
-> **DRAFT.** Rewrite in your own words before submitting.
-
 ## 1. The hard core (named before coding)
 1. **Exactly-once effects on at-least-once delivery, across two replicas.** Duplicates and retries must never double-count.
 2. **Order independence.** Duplicated, shuffled, up to 48 h late, returns/voids before their sale. The final state must equal the in-order state.
