@@ -67,6 +67,25 @@ def test_database_refuses_to_change_closed_day(ledger):
             conn.execute("UPDATE store_day_totals SET sales_minor = 0 WHERE store_id = 12")
 
 
+def test_snapshot_rebuild_matches_full_rebuild(ledger):
+    rnd = random.Random(3)
+    first = [sale(f"a-{i}", rnd.randint(1, 900), store=1 + i % 3) for i in range(60)]
+    ledger.send(*first)
+    ledger.clock("2026-11-24T02:00:00")
+    snap = ledger.post("/admin/snapshot")
+    # events after the snapshot: late ones (adjustments), returns of pre-snapshot sales, new day
+    ledger.send(*[ret(f"r-{i}", f"a-{i}", 1, at="2026-11-24T09:00:00", store=1 + i % 3)
+                  for i in range(0, 60, 4)],
+                sale("late", 77, at="2026-11-23T22:00:00", store=2),
+                sale("tue", 500, at="2026-11-24T10:00:00", store=3))
+
+    full = ledger.post("/admin/rebuild")
+    from_snap = ledger.post("/admin/rebuild?from_snapshot=true")
+    assert from_snap["events_replayed"] == 17
+    assert from_snap["snapshot_last_seq"] == snap["last_seq"]
+    assert full["after"] == from_snap["after"]
+
+
 def test_rebuild_gives_identical_hash(ledger):
     rnd = random.Random(7)
     events = []

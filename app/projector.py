@@ -41,6 +41,11 @@ class Projector:
     def __init__(self, cur):
         self.cur = cur
         self._last_closed: dict[int, date | None] = {}
+        # store_id -> sale ids that parked returns/voids are waiting for
+        self._waiting: dict[int, set[str]] = {}
+        # (store_id, day, column) -> amount not yet written. Sums, so the moment of
+        # writing does not matter; written before any close of that store and at flush.
+        self._day_deltas = defaultdict(int)
         # card_id -> [issued, redeemed, offline_redeemed, online_redeemed]
         self._card_deltas = defaultdict(lambda: [0, 0, 0, 0])
         # account_id -> [earned, burned]
@@ -60,6 +65,25 @@ class Projector:
             self._last_closed[store_id] = self.cur.fetchone()["last_closed"]
         return self._last_closed[store_id]
 
+    def _waiting_for(self, store_id: int) -> set[str]:
+        # Same reasoning as above: parked rows of a locked store can't change under us.
+        if store_id not in self._waiting:
+            self.cur.execute("SELECT waiting_on FROM parked_events WHERE store_id = %s", (store_id,))
+            self._waiting[store_id] = {r["waiting_on"] for r in self.cur.fetchall()}
+        return self._waiting[store_id]
+
+    def _flush_days(self, store_id: int | None = None) -> None:
+        keys = sorted(k for k in self._day_deltas if store_id is None or k[0] == store_id)
+        for key in keys:
+            store, day, column = key
+            self.cur.execute(
+                sql.SQL(
+                    "INSERT INTO store_day_totals (store_id, business_date, {col}) "
+                    "VALUES (%s, %s, %s) ON CONFLICT (store_id, business_date) "
+                    "DO UPDATE SET {col} = store_day_totals.{col} + EXCLUDED.{col}"
+                ).format(col=sql.Identifier(column)),
+                (store, day, self._day_deltas.pop(key)))
+
     def _book(self, *, store_id, day, column, amount, source_event_id, kind, cause_seq):
         """Add `amount` to `column` of (store, day) - or, if that day is closed, write
         an adjustment on the next open day. `amount` may be negative (a reversal)."""
@@ -67,22 +91,14 @@ class Projector:
         last_closed = self._store_last_closed(store_id)
         if last_closed is not None and day <= last_closed:
             booked_on = last_closed + timedelta(days=1)
-            self.cur.execute(
-                "INSERT INTO store_day_totals (store_id, business_date) VALUES (%s, %s) "
-                "ON CONFLICT DO NOTHING", (store_id, booked_on))
+            self._day_deltas[(store_id, booked_on, "sales_minor")] += 0  # make sure the row exists
             effect_on_net = amount if column == "sales_minor" else -amount
             self.cur.execute(
                 "INSERT INTO adjustments (source_event_id, kind, cause_seq, store_id, booked_on, "
                 "original_date, amount_minor) VALUES (%s, %s, %s, %s, %s, %s, %s)",
                 (source_event_id, kind, cause_seq, store_id, booked_on, day, effect_on_net))
         else:
-            self.cur.execute(
-                sql.SQL(
-                    "INSERT INTO store_day_totals (store_id, business_date, {col}) "
-                    "VALUES (%s, %s, %s) ON CONFLICT (store_id, business_date) "
-                    "DO UPDATE SET {col} = store_day_totals.{col} + EXCLUDED.{col}"
-                ).format(col=sql.Identifier(column)),
-                (store_id, day, amount))
+            self._day_deltas[(store_id, day, column)] += amount
 
     # ---- sales, returns, voids --------------------------------------------
 
@@ -96,9 +112,11 @@ class Projector:
                    cause_seq=ev["seq"])
         # Any return/void logged before this sale was parked (the sale did not exist),
         # so the sale only needs settling if something was waiting for it.
-        self.cur.execute("DELETE FROM parked_events WHERE waiting_on = %s AND store_id = %s",
-                         (ev["event_id"], ev["store_id"]))
-        if self.cur.rowcount:
+        waiting = self._waiting_for(ev["store_id"])
+        if ev["event_id"] in waiting:
+            waiting.discard(ev["event_id"])
+            self.cur.execute("DELETE FROM parked_events WHERE waiting_on = %s AND store_id = %s",
+                             (ev["event_id"], ev["store_id"]))
             self._settle_sale(ev["event_id"], ev["store_id"], ev["seq"])
 
     def _on_return(self, ev):
@@ -117,6 +135,7 @@ class Projector:
                 "INSERT INTO parked_events (event_id, store_id, waiting_on, type, parked_seq) "
                 "VALUES (%s, %s, %s, %s, %s)",
                 (ev["event_id"], ev["store_id"], ev["ref_sale_id"], ev["type"], ev["seq"]))
+            self._waiting_for(ev["store_id"]).add(ev["ref_sale_id"])
             return
         self._settle_sale(ev["ref_sale_id"], ev["store_id"], ev["seq"])
 
@@ -194,6 +213,7 @@ class Projector:
         last_closed = self._store_last_closed(store_id)
         if last_closed is not None and through <= last_closed:
             return
+        self._flush_days(store_id)   # totals must be complete before they are frozen
         self.cur.execute(
             """
             UPDATE store_day_totals d
@@ -225,6 +245,8 @@ class Projector:
         self._loyalty_deltas[ev["account_id"]][1] += ev["points"]
 
     def flush(self) -> None:
+        """Write all pending sums. Must be called before the transaction commits."""
+        self._flush_days()
         for card_id in sorted(self._card_deltas):
             issued, redeemed, offline, online = self._card_deltas[card_id]
             self.cur.execute(

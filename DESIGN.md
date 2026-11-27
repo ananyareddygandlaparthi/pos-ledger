@@ -104,5 +104,13 @@
 - Item-level return validation.
 - Reversing loyalty points on returns.
 - Escrow leases.
-- Snapshots (see README for status).
 - A dashboard (FastAPI `/docs` is the UI).
+
+## 10. Snapshots (fast rebuild)
+`POST /admin/snapshot` copies every read model into `snap_*` tables and records `last_seq` and the totals hash. It runs under the **exclusive** barrier, so no write transaction is in flight. That guarantees:
+- every event with `seq <= last_seq` is committed and projected;
+- every later event will get a larger `seq`.
+
+Without the pause, an event with a smaller `seq` could commit after the snapshot and be skipped forever.
+
+`POST /admin/rebuild?from_snapshot=true` restores the copies, then replays only `seq > last_seq`. The harness checks that this gives the **same SHA-256** as a full replay. Rebuild cost becomes proportional to the events since the snapshot, not to the whole log.

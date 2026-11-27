@@ -19,7 +19,6 @@ import json
 import random
 import subprocess
 import sys
-import threading
 import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -58,6 +57,7 @@ def main():
     args = ap.parse_args()
 
     api = Api(args.url)
+    admin = Api(args.url, timeout=1800)   # rebuilds can take minutes; never retried
     app_apis = [Api(u) for u in args.app_urls.split(",")]
     report = Report()
     api.wait_healthy()
@@ -80,7 +80,8 @@ def main():
     i, n = 0, len(data.deliveries)
     seen_closed = {}          # (store, day) -> (reported, own) captured right after closing
     chaos_at = n // 3 if args.chaos else None
-    chaos_done = False
+    chaos_proc = None
+    snapshot_at, snapshot = (2 * n) // 3, None
     last_tenth = 0
     started = time.perf_counter()
 
@@ -90,12 +91,13 @@ def main():
             j = i
             while j < n and data.deliveries[j][0] < clock:
                 j += 1
-            if chaos_at is not None and not chaos_done and j >= chaos_at:
-                print(f"  CHAOS: restarting {args.chaos_container}", flush=True)
-                threading.Thread(target=subprocess.run, daemon=True,
-                                 args=(["docker", "restart", args.chaos_container],),
-                                 kwargs={"capture_output": True}).start()
-                chaos_done = True
+            if chaos_at is not None and chaos_proc is None and j >= chaos_at:
+                print(f"  CHAOS: restarting {args.chaos_container} while uploads continue", flush=True)
+                chaos_proc = subprocess.Popen(["docker", "restart", "-t", "0", args.chaos_container],
+                                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            if snapshot is None and i >= snapshot_at:
+                snapshot = admin.call("POST", "/admin/snapshot", attempts=1)
+                print(f"  snapshot taken at seq {snapshot['last_seq']} in {snapshot['seconds']}s", flush=True)
             batches = list(batches_for_window(data.deliveries[i:j]))
             list(pool.map(lambda b: api.post("/events/batch", {"events": b}), batches))
             i = j
@@ -114,6 +116,10 @@ def main():
     api.post("/admin/clock", {"now": end_clock.replace(hour=2, minute=0).isoformat()})
     ingest_seconds = time.perf_counter() - started
     probe.finish()
+    if chaos_proc is not None:
+        output = chaos_proc.communicate(timeout=120)[0].decode(errors="replace").strip()
+        report.check("chaos: replica restarted (kill, no grace period) during ingest",
+                     chaos_proc.returncode == 0, output or f"exit {chaos_proc.returncode}")
 
     # ---- phase 4: invariants ------------------------------------------------------------
     print(f"\nIngest done in {ingest_seconds:.1f}s. Checking invariants ...", flush=True)
@@ -167,11 +173,18 @@ def main():
                  accepted == 0 and before["all_projections_sha256"] == after["all_projections_sha256"],
                  f"accepted={accepted}")
 
-    rebuilt = api.post("/admin/rebuild")
+    rebuilt = admin.call("POST", "/admin/rebuild", attempts=1)
     report.check("drop + rebuild gives identical SHA-256 over the totals",
                  rebuilt["identical"] and rebuilt["before"]["totals_sha256"] == rebuilt["after"]["totals_sha256"],
                  f"{rebuilt['events_replayed']} events in {rebuilt['seconds']}s, "
                  f"sha256={rebuilt['after']['totals_sha256'][:16]}...")
+
+    if snapshot is not None:
+        fast = admin.call("POST", "/admin/rebuild?from_snapshot=true", attempts=1)
+        report.check("rebuild from snapshot + tail gives the same SHA-256",
+                     fast["after"] == rebuilt["after"],
+                     f"replayed {fast['events_replayed']} events after seq {fast['snapshot_last_seq']} "
+                     f"in {fast['seconds']}s vs {rebuilt['seconds']}s full")
 
     OUT.mkdir(exist_ok=True)
     (OUT / "report.json").write_text(json.dumps({

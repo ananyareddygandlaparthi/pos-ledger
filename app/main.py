@@ -154,10 +154,18 @@ def post_close(req: CloseIn):
     return {"closed": dayclose.close_through(req.store_id, req.through)}
 
 
+@app.post("/admin/snapshot", dependencies=admin)
+def post_snapshot():
+    return rebuild.take_snapshot()
+
+
 @app.post("/admin/rebuild", dependencies=admin)
-def post_rebuild():
+def post_rebuild(from_snapshot: bool = False):
     before = rebuild.hashes()
-    result = rebuild.rebuild()
+    try:
+        result = rebuild.rebuild(from_snapshot=from_snapshot)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
     after = rebuild.hashes()
     return {**result, "before": before, "after": after,
             "identical": before["all_projections_sha256"] == after["all_projections_sha256"]}
@@ -173,7 +181,7 @@ def post_reset(req: ClockIn | None = None):
     """Wipe everything (tests and harness only)."""
     def work(cur):
         db.hold_exclusive_barrier(cur)
-        cur.execute("TRUNCATE events, giftcard_auth, ingest_conflicts, "
+        cur.execute("TRUNCATE events, giftcard_auth, ingest_conflicts, snapshot_meta, "
                     + ", ".join(rebuild.PROJECTION_TABLES) + " RESTART IDENTITY")
         cur.execute("UPDATE clock SET sim_now = %s WHERE id = 1", (req.now if req else None,))
     db.write_txn(work)

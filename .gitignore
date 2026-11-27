@@ -4,3 +4,4 @@ __pycache__/
 .pytest_cache/
 harness/out/
 *.zip
+harness_run.log

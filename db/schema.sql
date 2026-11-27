@@ -134,6 +134,15 @@ CREATE TABLE ingest_conflicts (
     PRIMARY KEY (event_id, incoming_hash)
 );
 
+-- Latest snapshot of the read models (Level 3: fast rebuild). The copied rows
+-- live in snap_<table> tables created next to each projection.
+CREATE TABLE snapshot_meta (
+    id            INT PRIMARY KEY CHECK (id = 1),
+    last_seq      BIGINT NOT NULL,
+    totals_sha256 TEXT NOT NULL,
+    taken_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- Optional simulated clock (used by tests / harness). NULL = real time.
 CREATE TABLE clock (
     id      INT PRIMARY KEY CHECK (id = 1),

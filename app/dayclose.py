@@ -46,6 +46,7 @@ def close_through(store_id: int, through: date) -> bool:
         projector = Projector(cur)
         for ev in new_events:
             projector.apply(ev)
+        projector.flush()
         return bool(new_events)
 
     return db.write_txn(work)
