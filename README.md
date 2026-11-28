@@ -153,11 +153,11 @@ Ingest took 149 s, in simulated time with 1-hour windows. `harness/out/report.js
      - debt repaid by an earn, then an approval;
      - 40 concurrent burns across both replicas never going below 0;
      - retries get the same answer.
-2. **Benchmark snapshots at 10 million events** (`harness/bench_snapshot.py`):
-   1. Bulk-load 10M log rows with SQL `generate_series`. A rebuild reads only the log, so loading it directly is fair.
-   2. Time a full replay, then take a snapshot.
-   3. Ingest a 20k tail through the API and record the live hash.
-   4. Time `rebuild?from_snapshot=true`. It must reproduce that hash.
+2. **Benchmark snapshots at 10 million events (not done yet).** The plan is a new script, `harness/bench_snapshot.py`, that would:
+   1. bulk-load 10M log rows with SQL `generate_series` (a rebuild reads only the log, so loading it directly is fair);
+   2. time a full replay, then take a snapshot;
+   3. ingest a 20k tail through the API and record the live hash;
+   4. time `rebuild?from_snapshot=true`, which must reproduce that hash.
 3. **Make from-scratch rebuilds fast too.** Use a set-based (SQL) replay for the order-independent parts (sales totals, counters), and schedule snapshots.
 4. **Postgres HA** (streaming replica + failover), then partitioning the log and sharding by store.
 5. **Escrow leases for gift cards:** a hard cap without the K assumption, for high-value cards.
