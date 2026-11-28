@@ -1,4 +1,4 @@
-﻿# POS Ledger: offline-first ledger with gift-card protection (Aptos P2)
+﻿# POS Ledger: offline-first ledger with gift-card protection
 
 A central, event-sourced ledger for 300 stores / 2,400 tills that upload buffered events after outages. It's built to handle:
 - duplicates
