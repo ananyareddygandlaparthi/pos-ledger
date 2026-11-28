@@ -19,6 +19,7 @@ Requirements: Docker (with Compose v2). For tests and the harness you also need 
 docker compose up -d --build        # postgres + app1 + app2 + nginx
 curl localhost:8080/health          # X-Replica header shows which replica answered
 ```
+On Windows PowerShell, use `curl.exe localhost:8080/health`, or open http://localhost:8080/health in a browser.
 
 | Service | URL |
 |---|---|
@@ -31,12 +32,20 @@ Reset everything (the schema is applied on the first start of the volume): `dock
 ## Tests and harness
 
 ```bash
-python -m venv .venv && . .venv/bin/activate     # Windows: .\.venv\Scripts\Activate.ps1
+# macOS / Linux
+python3 -m venv .venv
+. .venv/bin/activate
+```
+```powershell
+# Windows PowerShell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1   # if blocked: Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+```
+```bash
 pip install -r requirements-dev.txt
-
-pytest tests -q                                   # integration tests against the running stack
-python harness/run_all.py                         # 100k events, all invariants, PASS/FAIL report
-python harness/run_all.py --events 20000          # quicker run
+pytest tests -q                                   # expect: 25 passed
+python harness/run_all.py --events 20000          # quicker run, expect: ALL CHECKS PASSED
+python harness/run_all.py                         # full 100k events
 python harness/run_all.py --chaos                 # also restarts replica app1 mid-run
 ```
 
