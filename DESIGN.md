@@ -111,4 +111,4 @@ Tills and readers → nginx (round robin, retries idempotent writes on failover)
 
 Without the pause, an event with a smaller `seq` could commit after the snapshot and be skipped forever.
 
-`POST /admin/rebuild?from_snapshot=true` restores the copies, then replays only `seq > last_seq`. The harness checks that this gives the **same SHA-256** as a full replay. Rebuild cost becomes proportional to the events since the snapshot, not to the whole log.
+`POST /admin/rebuild?from_snapshot=true` restores the copies, then replays only `seq > last_seq`. The harness checks that this gives the **same SHA-256** as a full replay. 
