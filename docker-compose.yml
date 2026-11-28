@@ -1,3 +1,5 @@
+name: pos-ledger
+
 x-app: &app
   build: .
   depends_on:
