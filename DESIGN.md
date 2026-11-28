@@ -8,9 +8,9 @@
 5. **Deterministic rebuild.** Read models are a pure function of the log, giving an identical SHA-256.
 
 ## 2. Assumptions
-- Tills generate globally unique `event_id`s (install id + counter). Same id with different content is a *conflict*: recorded and reported, never silently dropped.
+- Tills generate globally unique `event_id`s. Same id with different content is a conflict: recorded and reported, never silently dropped.
 - `occurred_at` is store-local wall time. An event's business day is its calendar date. Day D closes at 02:00 on D+1. One time zone for all stores.
-- Returns and voids reference a sale at the **same store**. A cross-store reference stays parked and is reported as stuck.
+- Returns and voids reference a sale at the same store. A cross-store reference stays parked and is reported as stuck.
 - A return counts on the day it happened (cash left the till). A void erases the sale on the sale's day.
 - Returns are amount-based. Line items are kept in the payload for audit only.
 - Offline redemptions are always accepted on upload: the goods have already left.
