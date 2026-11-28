@@ -1,6 +1,8 @@
 # Design: Offline-first POS Ledger (P2)
 
 ## 1. The hard core (named before coding)
+*(Pre-coding analysis, written 27 Nov before the first code commit: [docs/initial-analysis.md](docs/initial-analysis.md).)*
+
 1. **Exactly-once effects on at-least-once delivery, across two replicas.** Duplicates and retries must never double-count.
 2. **Order independence.** Duplicated, shuffled, up to 48 h late, returns/voids before their sale. The final state must equal the in-order state.
 3. **Closed days are immutable.** Late data becomes adjustments, and a rebuild must reproduce them exactly.
@@ -16,15 +18,9 @@
 - Offline redemptions are always accepted on upload: the goods have already left.
 
 ## 3. Components
-```
- tills / harness ──► nginx (round robin, retries idempotent POSTs on failover)
-                       │                    │
-                 app1 (FastAPI)       app2 (FastAPI)     stateless; 2 workers each;
-                       │                    │            each runs the 02:00 close loop
-                       └────────► Postgres 16 ◄─────────┘
-                          events (log, source of truth)
-                          read models (rebuildable)
-```
+![Architecture](docs/architecture.svg)
+
+Tills and readers → nginx (round robin, retries idempotent writes on failover) → app1 / app2 (stateless FastAPI, each runs the 02:00 close loop) → Postgres 16 (`events` log = source of truth, plus rebuildable read models).
 
 ## 4. Data Model
 - **`events`**: append-only log. PK `event_id`, `seq` = acceptance order, full payload + content hash. `day_close` and `giftcard_issue` are events too.

@@ -11,7 +11,7 @@ def ingest_batch(events: list[EventIn]) -> dict:
     def work(cur):
         db.hold_write_barrier(cur)        # a rebuild cannot run halfway through us
         db.lock_stores(cur, store_ids)    # per-store, sorted: no global lock, no deadlock
-        new_events, _, conflicts = eventlog.append(cur, rows)
+        new_events, conflicts = eventlog.append(cur, rows)
         projector = Projector(cur)
         for ev in new_events:             # only NEW events change anything
             projector.apply(ev)

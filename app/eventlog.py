@@ -32,10 +32,10 @@ def dedupe_batch(rows: list[dict]) -> tuple[list[dict], list[dict]]:
     return list(unique.values()), conflicts
 
 
-def append(cur, rows: list[dict]) -> tuple[list[dict], list[str], list[dict]]:
+def append(cur, rows: list[dict]) -> tuple[list[dict], list[dict]]:
     """Insert rows; the PRIMARY KEY silently skips ids we already have.
 
-    Returns (new events as stored, in seq order), duplicate ids, conflicts).
+    Returns (new events as stored, in seq order; conflicts).
     New events are re-read from the table so live ingest and a rebuild apply
     exactly the same values.
     """
@@ -67,4 +67,4 @@ def append(cur, rows: list[dict]) -> tuple[list[dict], list[str], list[dict]]:
             "VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
             (c["event_id"], c["existing_hash"], c["incoming_hash"]))
 
-    return new_events, [r["event_id"] for r in duplicate_rows], conflicts
+    return new_events, conflicts

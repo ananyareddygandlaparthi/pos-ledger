@@ -14,7 +14,7 @@ from app.projector import Projector
 
 
 def _append_and_project(cur, row) -> bool:
-    new_events, _, _ = eventlog.append(cur, [row])
+    new_events, _ = eventlog.append(cur, [row])
     projector = Projector(cur)
     for ev in new_events:
         projector.apply(ev)

@@ -9,7 +9,7 @@ A central, event-sourced ledger for 300 stores / 2,400 tills that upload buffere
 - convergent loyalty
 - byte-identical rebuilds
 
-Design and reasoning: **[DESIGN.md](DESIGN.md)**.
+Design and reasoning: **[DESIGN.md](DESIGN.md)**. Architecture diagram: [docs/architecture.svg](docs/architecture.svg) (also as [PDF](docs/architecture.pdf)). Pre-coding analysis: [docs/initial-analysis.md](docs/initial-analysis.md).
 
 ## Run it
 

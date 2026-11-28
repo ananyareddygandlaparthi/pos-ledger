@@ -42,7 +42,7 @@ def close_through(store_id: int, through: date) -> bool:
     def work(cur):
         db.hold_write_barrier(cur)
         db.lock_stores(cur, [store_id])   # an upload for this store is either fully before or after
-        new_events, _, _ = eventlog.append(cur, [row])
+        new_events, _ = eventlog.append(cur, [row])
         projector = Projector(cur)
         for ev in new_events:
             projector.apply(ev)
