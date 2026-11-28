@@ -84,26 +84,22 @@ Tills and readers → nginx (round robin, retries idempotent writes on failover)
 ## 8. Failure modes
 | Failure | Handling |
 |---|---|
-| Duplicate / retry | PK on `event_id`, no effect |
-| Replica dies mid-batch | Transaction rolls back. nginx retries on the other replica (safe: idempotent) |
-| Replica dies after commit, before reply | Retry is all duplicates, so nothing happens |
-| Replica comes back | Stateless: no catch-up needed |
+| Duplicate / retry | No effect due to PK on `event_id` |
+| Replica dies mid-batch | Transaction rolls back. nginx retries on the other replica |
+| Replica dies after commit, before reply | Retry is all duplicates, so nothing happens (see: Duplicate/retry) |
 | Two replicas close the same day | Fixed close event id + store lock, so it happens once |
 | Close races an upload | Same store lock, so strictly ordered |
 | Deadlock | Sorted lock order, plus retry on `DeadlockDetected` |
 | Same id, different content | Recorded in `ingest_conflicts`, reported |
 | Return > sale, double void | Quarantined with a reason, deterministically |
 | Sale never arrives | Stays parked; `/parked` lists it |
-| Postgres down | Single point of failure: writes stop, tills keep buffering, committed data is durable (WAL) |
+| Postgres down | Single point of failure: writes stop, tills keep buffering, committed data is durable |
 | Rebuild during ingest | Rebuild takes the barrier exclusively |
 
 ## 9. Deliberately left out
 - Postgres HA/failover and sharding by store.
-- Till authentication.
 - Per-store time zones and DST.
 - Item-level return validation.
-- Reversing loyalty points on returns.
-- Escrow leases.
 - A dashboard (FastAPI `/docs` is the UI).
 - **Online loyalty burns and a policy-decision log.** The plan is `POST /loyalty/{id}/burn`, mirroring online gift-card authorisation, with decisions stored in `loyalty_auth`. "Which burn made the account negative" is deliberately not logged: it depends on arrival order and would break deterministic rebuilds.
 - **A 10M-event benchmark of snapshot rebuilds.** Verified at 100k only.
