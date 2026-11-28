@@ -26,7 +26,7 @@
                           read models (rebuildable)
 ```
 
-## 4. Data model
+## 4. Data Model
 - **`events`**: append-only log. PK `event_id`, `seq` = acceptance order, full payload + content hash. `day_close` and `giftcard_issue` are events too.
 - **Read models**:
   - `stores(last_closed)`
