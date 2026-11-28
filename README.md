@@ -137,7 +137,7 @@ Ingest took 149 s, in simulated time with 1-hour windows. `harness/out/report.js
     - the debt is repaid by future earns.
   - Verified by tests (the PDF's 500 − 300 − 300 = −100 in every order) and by the harness (1,975 accounts exact, 423 negative and flagged).
   - Next week: a live online-burn endpoint that refuses burns while negative, with a decision log.
-- **Level 3, snapshots:** implemented. At 100k events, a snapshot rebuild gives the same SHA-256 as a full replay. 10M events not benchmarked.
+- **Level 3, snapshots:** implemented. At 100k events, a snapshot rebuild gives the same SHA-256 as a full replay. 10M events not benchmarked due to lack of time.
 
 ## With another week
 1. **Refuse online loyalty burns while negative, and log the decisions.**
