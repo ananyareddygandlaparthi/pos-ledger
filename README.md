@@ -21,11 +21,34 @@ curl localhost:8080/health          # X-Replica header shows which replica answe
 ```
 On Windows PowerShell, use `curl.exe localhost:8080/health`, or open http://localhost:8080/health in a browser.
 
-| Service | URL |
+### Ports: what runs where
+| Port | What it is | Open in a browser? |
+|---|---|---|
+| **8080** | nginx load balancer: **use this one.** It spreads requests over both replicas. | Yes |
+| 8001 | Replica app1 directly (same API) | Yes |
+| 8002 | Replica app2 directly (same API) | Yes |
+| 5433 | Postgres (user / password / database: `ledger`) | No; use a DB client, or `docker compose exec db psql -U ledger` |
+
+8001 and 8002 are there so the tests can send the same request to both replicas at the same time,
+and so you can see that either replica answers (`X-Replica` response header).
+
+### Useful pages (port 8080)
+| URL | Shows |
 |---|---|
-| Load balancer (use this) | http://localhost:8080 (interactive API docs: http://localhost:8080/docs) |
-| Replica 1 / 2 (direct) | http://localhost:8001, http://localhost:8002 |
-| Postgres | localhost:5433 (ledger / ledger) |
+| http://localhost:8080/docs | **Interactive API docs:** every endpoint, with "Try it out" to send requests |
+| http://localhost:8080/health | Which replica answered |
+| http://localhost:8080/totals | Every store-day: status, booked / corrected / reported totals |
+| http://localhost:8080/stores/12/days/2026-11-23 | One store-day in detail, including its adjustments |
+| http://localhost:8080/giftcards/flagged | Gift cards that were overspent offline (flagged and frozen) |
+| http://localhost:8080/giftcards/offline-rules | What tills download: offline limit L, worst case, frozen cards |
+| http://localhost:8080/loyalty/flagged | Loyalty accounts with a negative balance |
+| http://localhost:8080/parked | Returns/voids still waiting for their sale |
+| http://localhost:8080/quarantine | Events that broke a rule (e.g. return > sale) |
+| http://localhost:8080/admin/hash | SHA-256 of the read models (compare before/after a rebuild) |
+
+The pages are empty on a fresh start. Run the harness first to fill them with data: it leaves
+stores 1–30 with business days 2026-11-23 to 2026-11-25. (The tests wipe the database before each
+test, so after `pytest` only the last test's data is left.)
 
 Reset everything (the schema is applied on the first start of the volume): `docker compose down -v`
 
